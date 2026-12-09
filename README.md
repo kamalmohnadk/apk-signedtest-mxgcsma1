@@ -1,2 +1,3 @@
-# apk-signedtest-mxgcsma1
-Signed Test | https://example.com | native | com.web2apk.signedtestmxgcsma1
+# Signed Test
+
+Android app for https://example.com (native).

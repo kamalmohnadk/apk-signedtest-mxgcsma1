@@ -1,0 +1,44 @@
+name: Build APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      APP_NAME: "Signed Test"
+      APP_URL: "https://example.com"
+      APP_ID: "com.web2apk.signedtestmxgcsma1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Build
+        run: |
+          gradle assembleRelease bundleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release-unsigned.apk unsigned.apk
+          cp app/build/outputs/bundle/release/app-release.aab app.aab
+      - name: Sign & verify
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KS_B64" | base64 -d > ks.p12
+          BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+          $BT/zipalign -p -f 4 unsigned.apk aligned.apk
+          $BT/apksigner sign --ks ks.p12 --ks-type PKCS12 --ks-pass env:KS_PASS --ks-key-alias app --out app.apk aligned.apk
+          $BT/apksigner verify --print-certs app.apk
+          jarsigner -keystore ks.p12 -storetype PKCS12 -storepass "$KS_PASS" -sigalg SHA256withRSA -digestalg SHA-256 app.aab app
+          jarsigner -verify app.aab
+          rm -f ks.p12 aligned.apk
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1
+          name: ${{ env.APP_NAME }} 1.0
+          files: |
+            app.apk
+            app.aab
